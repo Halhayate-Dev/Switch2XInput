@@ -1,0 +1,19 @@
+# Local work and previous layouts
+/work/
+/outputs/
+
+# Build intermediates and editor state
+/source/.build/
+/source/src/bin/
+/source/src/obj/
+.vs/
+*.user
+*.suo
+
+# Runtime preferences, machine-specific receipts and logs
+**/settings.json
+**/settings.json.tmp
+**/Switch2XInput.log*
+**/startup-receipt.txt
+Thumbs.db
+.DS_Store

@@ -1,0 +1,29 @@
+﻿<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Release</Configuration>
+    <OutputType>WinExe</OutputType><TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget><AssemblyName>Switch2XInputTray</AssemblyName>
+    <OutputPath>..\..\binary\</OutputPath><Optimize>true</Optimize><ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\assets\app.ico</ApplicationIcon><AppConfig>..\Switch2XInputTray.exe.config</AppConfig>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Drawing"/>
+    <Reference Include="System.Windows.Forms"/><Reference Include="System.Runtime.Serialization"/><Reference Include="System.Xml"/><Reference Include="System.Xml.Linq"/><Reference Include="Microsoft.CSharp"/><Reference Include="System.Xaml"/><Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="WindowsFormsIntegration"/>
+    <Compile Include="Protocol.cs"/><Compile Include="Native.cs"/><Compile Include="UsbController.cs"/>
+    <Compile Include="XboxOutput.cs"/><Compile Include="Settings.cs"/><Compile Include="Localization.cs"/><Compile Include="Remapping.cs"/><Compile Include="AppPrivileges.cs"/><Compile Include="Startup.cs"/><Compile Include="SteamCompatibility.cs"/><Compile Include="SteamClient.cs"/><Compile Include="Ui.cs"/><Compile Include="BindingEditor.cs"/><Compile Include="BridgeService.cs"/><Compile Include="TrayApp.cs"/>
+  </ItemGroup>
+  <ItemGroup><EmbeddedResource Include="View.xaml"><LogicalName>Switch2XInput.View.xaml</LogicalName></EmbeddedResource></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\locales\en-US.json"><LogicalName>Switch2XInput.Locale.en-US.json</LogicalName></EmbeddedResource>
+    <Content Include="..\locales\*.json"><Link>locales\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\locales\README.txt"><Link>locales\README.txt</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\binary\native\*.dll"><Link>native\%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\licenses\**\*"><Link>licenses\%(RecursiveDir)%(Filename)%(Extension)</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\LICENSE.txt"><Link>LICENSE.txt</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\README-runtime.txt"><Link>README.txt</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+    <Content Include="..\dependencies.json"><Link>dependencies.json</Link><CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory></Content>
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets"/>
+</Project>

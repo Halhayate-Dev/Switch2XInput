@@ -1,0 +1,16 @@
+[
+  {
+    "file": "ViGEmClient.dll",
+    "url": "https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz",
+    "member": "vgamepad-0.2.0/vgamepad/win/vigem/client/x64/ViGEmClient.dll",
+    "sha256": "2bf0cb1d809039573c922737d298a1653d4dbc61408060ff45a9bcfde82e97d2"
+  },
+  {
+    "file": "libusb-1.0.dll",
+    "url": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.7z",
+    "member": "VS2022/MS64/dll/libusb-1.0.dll",
+    "sha256": "7cbf37e76dae9c840c7e8dbf7348ee8897dcc86c8ba45e46ada60b89411569f7",
+    "version": "v1.0.30",
+    "source": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2"
+  }
+]
