@@ -11,8 +11,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Switch2XInput Tray")]
 [assembly: AssemblyDescription("Switch 2 Pro Controller USB to XInput tray application")]
-[assembly: AssemblyVersion("0.5.2.0")]
-[assembly: AssemblyFileVersion("0.5.2.0")]
+[assembly: AssemblyVersion("0.6.1.0")]
+[assembly: AssemblyFileVersion("0.6.1.0")]
 
 namespace Switch2XInput
 {
@@ -163,12 +163,14 @@ namespace Switch2XInput
             var state=bridge.Snapshot;
             tray.Icon=state.Connected?connectedIcon:bridge.Running?waitingIcon:stoppedIcon;
             tray.Text=state.Connected?L.T("tray.converting"):bridge.Running?L.T("tray.waiting"):L.T("tray.stopped");
-            statusItem.Text=state.Connected?L.T("status.connectedConverting"):bridge.Running?L.T("status.waitingController"):L.T("status.stopped");
+            statusItem.Text=state.Connected && state.ProfilePath!=null ? L.T("profile.active",Path.GetFileName(state.ProfilePath).Replace("&","&&")) : state.Connected?L.T("status.connectedConverting"):bridge.Running?L.T("status.waitingController"):L.T("status.stopped");
             toggle.Text=bridge.Running?L.T("action.stop"):L.T("action.start");toggle.Enabled=!busy;
             administrator.Enabled=!busy&&!AppPrivileges.Elevated;
             for(int i=0;i<3;i++){startupItems[i].Checked=startupMode==(StartupMode)i;startupItems[i].Enabled=!busy;}
-            if(form!=null&&!form.IsDisposed){form.UpdateState(state,bridge.Running,busy,settings.MatchLabels);form.UpdateSteamState(compatibilityStatus,steamClientState,busy,steamNotice);}
+            if(form!=null&&!form.IsDisposed){form.UpdateState(state,bridge.Running,busy);form.UpdateSteamState(compatibilityStatus,steamClientState,busy,steamNotice);}
         }
+        internal bool HasSavedProfile(string path)
+        { return path==null || settings.Profiles.Exists(p=>string.Equals(p.Executable,path,StringComparison.OrdinalIgnoreCase)); }
         internal async Task ToggleAsync()
         {
             if(busy||exiting)return;busy=true;Refresh();

@@ -78,12 +78,102 @@ namespace Switch2XInput
         { return new ButtonBinding{Kind=BindingKind.Keyboard,KeyCode=code,Modifiers=modifiers}; }
         private static ButtonBinding Pad(string button)
         { return new ButtonBinding{Kind=BindingKind.Gamepad,GamepadButton=button}; }
+        private static ButtonBinding MultiPad(string first,params string[] additional)
+        { return new ButtonBinding{Kind=BindingKind.Gamepad,GamepadButton=first,AdditionalButtons=additional}; }
         private static byte[] Back(byte bits)
         { var packet=Packet();packet[8]=bits;return packet; }
         private static GamepadReport Map(BackButtonMapper mapper,byte bits,byte physicalFace=0)
         { var packet=Back(bits);packet[5]=physicalFace;var report=Decode(packet,true,8);mapper.Apply(packet,ref report);return report; }
+        private static void MultiButtonTests()
+        {
+            Test("Multiple gamepad targets press, hold and release in the same report",delegate{
+                var s=new AppSettings{GlBinding=MultiPad("LB","X","RT"),GrBinding=MultiPad("RB","↑","LT","Home")};
+                var keys=new FakeKeyboard();var mapper=new BackButtonMapper(s,new KeyboardState(keys));
+                Check(Neutral(Map(mapper,3)),"Held on startup");Map(mapper,0);
+                for(int i=0;i<12;i++){
+                    var gl=Map(mapper,2);
+                    Check(gl.Buttons==0x4100 && gl.LeftTrigger==0 && gl.RightTrigger==255,"Incomplete GL");
+                }
+                var both=Map(mapper,3);
+                Check(both.Buttons==0x4701 && both.LeftTrigger==255 && both.RightTrigger==255,"Incomplete union");
+                var gr=Map(mapper,1);
+                Check(gr.Buttons==0x601 && gr.LeftTrigger==255 && gr.RightTrigger==0,"GR release independence");
+                Check(Neutral(Map(mapper,0)) && keys.Events.Count==0,"Release or unintended keyboard output");
+            });
+            Test("Shared button and trigger stay down until all physical and back sources release",delegate{
+                var s=new AppSettings{GlBinding=MultiPad("A","LT","LS"),GrBinding=MultiPad("A","LT","RS")};
+                var mapper=new BackButtonMapper(s,new KeyboardState(new FakeKeyboard()));Map(mapper,0);
+                foreach(byte bits in new byte[]{3,1,3,2}){
+                    var held=Map(mapper,bits);
+                    int expected=0x1000|((bits&1)==1?0x80:0)|((bits&2)==2?0x40:0);
+                    Check(held.Buttons==expected && held.LeftTrigger==255,"Shared target released early");
+                }
+                var physical=Packet();physical[5]=8;physical[7]=128;
+                var report=Decode(physical,true,8);mapper.Apply(physical,ref report);
+                Check(report.Buttons==0x1000 && report.LeftTrigger==255 && Neutral(Map(mapper,0)),"Physical hold lost");
+            });
+            Test("A shortcut on one side can coexist with multiple gamepad targets on the other",delegate{
+                var keys=new FakeKeyboard();
+                var mapper=new BackButtonMapper(new AppSettings{GlBinding=Key(112,1),GrBinding=MultiPad("Back","Start","RT")},new KeyboardState(keys));
+                Map(mapper,0);var both=Map(mapper,3);
+                Check(both.Buttons==0x30 && both.RightTrigger==255 && keys.Held.Count==2,"Mixed press");
+                Check(Map(mapper,1).Buttons==0x30 && keys.Held.Count==0,"Keyboard release");
+                Check(Neutral(Map(mapper,0)) && string.Join(",",keys.Events)=="D162,D112,U112,U162","Shortcut altered");
+            });
+            Test("Multi-button assignments persist per profile and copies own their arrays",delegate{
+                WithLanguages(delegate(string directory){
+                    string file=Path.Combine(directory,"buttons.json");
+                    var s=new AppSettings{GlBinding=MultiPad("RT","LB","A"),GrBinding=Pad("B")};
+                    var p=s.ForApplication(GamePath);p.GlBinding.AdditionalButtons[0]="RB";p.GrBinding=MultiPad("↓","←","LT");
+                    s.Profiles.Add(p);
+                    var copy=s.Copy();copy.GlBinding.AdditionalButtons[1]="X";copy.Profiles[0].GrBinding.AdditionalButtons[0]="→";
+                    SettingsStore.Save(s,file);bool detected;
+                    var saved=SettingsStore.Load(file,System.Globalization.CultureInfo.InvariantCulture,out detected);
+                    Check(saved.GlBinding.GamepadButton=="RT" && string.Join(",",saved.GlBinding.AdditionalButtons)=="LB,A","Default independent array");
+                    Check(saved.GrBinding.GamepadButton=="B" && saved.GrBinding.AdditionalButtons==null,"Single mapping changed");
+                    var app=saved.Profiles[0];
+                    Check(app.GlBinding.AdditionalButtons[0]=="RB" && string.Join(",",app.GrBinding.AdditionalButtons)=="←,LT","Profile array lost");
+                    saved.Profiles.Clear();saved.GlBinding=Key(112,1);SettingsStore.Save(saved,file);
+                    Check(!File.ReadAllText(file).Contains("AdditionalButtons"),"Unnecessary data in legacy bindings");
+                });
+            });
+            Test("Invalid extra targets, duplicates and non-gamepad combinations are rejected",delegate{
+                foreach(var b in new[]{MultiPad("A","A"),MultiPad("A","RT","RT"),MultiPad("B",""),MultiPad("X","bad"),
+                    MultiPad("A","Y",null),new ButtonBinding{Kind=BindingKind.Keyboard,AdditionalButtons=new[]{"A"}}})
+                    Throws<InvalidDataException>(b.Validate);
+            });
+            Test("Profile transition suppresses held combos and new combos bypass face layout and swaps",delegate{
+                var s=new AppSettings{GlBinding=MultiPad("A","B")};
+                var p=s.ForApplication(GamePath);p.GlBinding=MultiPad("X","LT","Start");p.Swaps.Add(Swap("X","R"));s.Profiles.Add(p);
+                var r=new ProfileRouter(s,new KeyboardState(new FakeKeyboard()));var none=new GamepadReport();
+                r.Select(null);r.Map(Back(0),none);
+                Check(r.Map(Back(2),none).Buttons==0x3000,"Common combination");
+                r.Select(GamePath);Check(Neutral(r.Map(Back(2),none)),"Held shortcut leaked to app");
+                r.Map(Back(0),none);var app=r.Map(Back(2),none);
+                Check(app.Buttons==0x4010 && app.LeftTrigger==255,"Wrong app combination");
+                r.Select(null);Check(Neutral(r.Map(Back(2),none)),"Held shortcut leaked to default");
+            });
+            Test("All Xbox targets combine in one update and the next release is neutral",delegate{
+                var targets=BindingCatalog.PadTargets;
+                var extras=new string[targets.Length-1];Array.Copy(targets,1,extras,0,extras.Length);
+                var s=new AppSettings{GrBinding=MultiPad(targets[0],extras)};
+                using(var cancel=new CancellationTokenSource()){
+                    var input=new ScriptedInput{Cancel=cancel,End="cancel"};var output=new FakeOutput();
+                    input.Frames.Enqueue(Back(0));input.Frames.Enqueue(Back(1));input.Frames.Enqueue(Back(0));
+                    try{
+                        SessionLoop.Run(input,output,s,cancel.Token,delegate(GamepadReport value,byte bits,GamepadReport raw,string path){
+                            Check(Neutral(raw) && output.Last.Equals(value),"Unexpected preview or output");
+                            if(bits==1)Check(value.Buttons==0xf7ff && value.LeftTrigger==255 && value.RightTrigger==255,"Missing target");
+                            else Check(Neutral(value),"Non-neutral report");
+                        },()=>input.Now,new KeyboardState(new FakeKeyboard()));
+                    }catch(OperationCanceledException){}
+                    Check(output.Updates==3 && output.Detaches==1,"Extra or absent XInput updates");
+                }
+            });
+        }
         private static void RemappingTests()
         {
+            MultiButtonTests();
             Test("SendInput x64 ABI and extended scan codes",delegate
             {
                 Check(Marshal.SizeOf(typeof(WindowsKeyboardSender.KeyboardInput))==24&&Marshal.SizeOf(typeof(WindowsKeyboardSender.Input))==40,"INPUT layout");
@@ -298,9 +388,10 @@ namespace Switch2XInput
                 if(args.Length==2&&args[0]=="--steam-integration"){WindowsSteamCompatibilityTest(args[1]);return 0;}
                 if(args.Length==1&&args[0]=="--steam-restart"){System.Threading.Tasks.Task.Run(delegate{SteamClient.RestartOrStart();}).GetAwaiter().GetResult();Console.WriteLine("Steam restart succeeded");return 0;}
                 if(args.Length==2&&args[0]=="--ui"){UiTests.Run(args[1]);return 0;}
+                if(args.Length==1&&args[0]=="--foreground-check"){CheckForeground();return 0;}
                 if(args.Length==1&&args[0]=="--validate-task"){StartupRegistration.ValidateTaskDefinition();Console.WriteLine("Windows accepted startup task definition");return 0;}
                 if(args.Length==3&&args[0]=="--vectors"){Vectors(args[1],args[2]);return 0;}
-                LocalizationTests();RunTests();RemappingTests();StartupTests();PreviewTests();SteamCompatibilityTests();Console.WriteLine(passed+" tests passed");return 0;
+                LocalizationTests();RunTests();RemappingTests();ProfileTests();StartupTests();PreviewTests();SteamCompatibilityTests();Console.WriteLine(passed+" tests passed");return 0;
             }
             catch(Exception error){Console.Error.WriteLine(error);return 1;}
         }

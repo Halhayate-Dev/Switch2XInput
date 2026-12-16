@@ -11,7 +11,7 @@ $BuildDirectory = (Resolve-Path -LiteralPath $BuildDirectory).Path
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $sourceDirectory = Join-Path $PSScriptRoot 'src'
-$sources = @('Protocol.cs','Native.cs','UsbController.cs','XboxOutput.cs','Settings.cs','Localization.cs','Remapping.cs','AppPrivileges.cs','Startup.cs','SteamCompatibility.cs','SteamClient.cs','Ui.cs','BindingEditor.cs','BridgeService.cs','TrayApp.cs') | ForEach-Object { Join-Path $sourceDirectory $_ }
+$sources = @('Protocol.cs','Native.cs','UsbController.cs','XboxOutput.cs','Settings.cs','Profiles.cs','ProfileEditor.cs','Localization.cs','Remapping.cs','AppPrivileges.cs','Startup.cs','SteamCompatibility.cs','SteamClient.cs','Ui.cs','BindingEditor.cs','BridgeService.cs','TrayApp.cs') | ForEach-Object { Join-Path $sourceDirectory $_ }
 $references = @('/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Runtime.Serialization.dll','/r:System.Xml.dll','/r:System.Xml.Linq.dll','/r:Microsoft.CSharp.dll','/r:System.Xaml.dll')
 $wpfDirectory = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
 $references += @('WindowsBase.dll','PresentationCore.dll','PresentationFramework.dll','WindowsFormsIntegration.dll') | ForEach-Object { '/r:' + (Join-Path $wpfDirectory $_) }
@@ -38,7 +38,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
 $testSource = Join-Path $sourceDirectory 'Tests.cs'
 if (Test-Path -LiteralPath $testSource) {
     $testExe = Join-Path $BuildDirectory 'ProtocolTests.exe'
-    & $compiler @common /target:exe /main:Switch2XInput.Tests ('/out:' + $testExe) @sources $testSource (Join-Path $sourceDirectory 'StartupTests.cs') (Join-Path $sourceDirectory 'UiTests.cs') (Join-Path $sourceDirectory 'SteamCompatibilityTests.cs') (Join-Path $sourceDirectory 'LocalizationTests.cs')
+    & $compiler @common /target:exe /main:Switch2XInput.Tests ('/out:' + $testExe) @sources $testSource (Join-Path $sourceDirectory 'StartupTests.cs') (Join-Path $sourceDirectory 'UiTests.cs') (Join-Path $sourceDirectory 'SteamCompatibilityTests.cs') (Join-Path $sourceDirectory 'LocalizationTests.cs') (Join-Path $sourceDirectory 'ProfileTests.cs')
     if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
     & $testExe
     if ($LASTEXITCODE -ne 0) { throw 'C# tests failed.' }

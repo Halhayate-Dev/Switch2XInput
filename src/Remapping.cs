@@ -16,15 +16,31 @@ namespace Switch2XInput
     {
         [DataMember] public BindingKind Kind { get; set; }
         [DataMember] public string GamepadButton { get; set; }
+        // Keep the first target in the original field so single-button files
+        // round-trip unchanged and older readers can still use the first button.
+        [DataMember(EmitDefaultValue=false)] public string[] AdditionalButtons { get; set; }
         [DataMember] public int KeyCode { get; set; }
         [DataMember] public int Modifiers { get; set; }
         public ButtonBinding() { GamepadButton = "A"; KeyCode = 32; }
         [OnDeserializing] private void Defaults(StreamingContext context) { GamepadButton = "A"; KeyCode = 32; }
-        public ButtonBinding Copy() { return new ButtonBinding { Kind = Kind, GamepadButton = GamepadButton, KeyCode = KeyCode, Modifiers = Modifiers }; }
+        public ButtonBinding Copy()
+        {
+            var copy=(ButtonBinding)MemberwiseClone();
+            if(AdditionalButtons!=null)copy.AdditionalButtons=(string[])AdditionalButtons.Clone();
+            return copy;
+        }
         public void Validate()
         {
             if (!Enum.IsDefined(typeof(BindingKind), Kind)) throw new InvalidDataException(L.T("error.bindingKind"));
             if (Kind == BindingKind.Gamepad && !BindingCatalog.PadTargets.Contains(GamepadButton)) throw new InvalidDataException(L.T("error.gamepadTarget"));
+            if (AdditionalButtons!=null)
+            {
+                if (Kind!=BindingKind.Gamepad) throw new InvalidDataException(L.T("error.gamepadTarget"));
+                var used=new HashSet<string>{GamepadButton};
+                foreach(string target in AdditionalButtons)
+                    if(!BindingCatalog.PadTargets.Contains(target) || !used.Add(target))
+                        throw new InvalidDataException(L.T("error.gamepadTarget"));
+            }
             if (Kind == BindingKind.Keyboard && !BindingCatalog.ValidKey(KeyCode)) throw new InvalidDataException(L.T("error.keyTarget"));
             if (Modifiers < 0 || Modifiers > 7) throw new InvalidDataException(L.T("error.modifiers"));
         }
@@ -61,7 +77,16 @@ namespace Switch2XInput
             keys.AddRange(Enumerable.Range(96,10)); keys.AddRange(new[] {160,161,162,163,164,165,21,28,29});
             return keys.ToArray();
         }
-        internal static void AddGamepad(ref GamepadReport report, string target)
+        internal static GamepadReport GamepadOutput(ButtonBinding binding)
+        {
+            var output=new GamepadReport();
+            if(binding.Kind!=BindingKind.Gamepad)return output;
+            AddGamepad(ref output,binding.GamepadButton);
+            if(binding.AdditionalButtons!=null)
+                foreach(string target in binding.AdditionalButtons)AddGamepad(ref output,target);
+            return output;
+        }
+        private static void AddGamepad(ref GamepadReport report, string target)
         {
             int index = Array.IndexOf(PadTargets, target);
             if (index < 0) throw new InvalidDataException(L.T("error.buttonTarget"));
@@ -146,12 +171,19 @@ namespace Switch2XInput
 
     internal sealed class BackButtonMapper
     {
-        private readonly AppSettings settings;
+        private readonly ControllerMapping settings;
+        private readonly GamepadReport glOutput,grOutput;
         private readonly KeyboardState keyboard;
         private readonly HashSet<ushort> desired = new HashSet<ushort>();
         private bool initialized;
         private byte blocked;
-        internal BackButtonMapper(AppSettings options, KeyboardState state) { settings = options; keyboard = state; }
+        internal BackButtonMapper(ControllerMapping options, KeyboardState state, byte? previouslyHeld=null)
+        {
+            settings=options; keyboard=state;
+            glOutput=BindingCatalog.GamepadOutput(options.GlBinding);
+            grOutput=BindingCatalog.GamepadOutput(options.GrBinding);
+            initialized=previouslyHeld.HasValue; blocked=previouslyHeld.GetValueOrDefault();
+        }
         internal static byte PhysicalButtons(byte[] packet) { return (byte)(packet[8] & 3); }
         internal void Apply(byte[] packet, ref GamepadReport report)
         {
@@ -160,13 +192,20 @@ namespace Switch2XInput
             blocked &= physical;
             byte active = (byte)(physical & ~blocked);
             desired.Clear();
-            if ((active & 1) != 0) Bind(settings.GrBinding, ref report);
-            if ((active & 2) != 0) Bind(settings.GlBinding, ref report);
+            if ((active & 1) != 0) Bind(settings.GrBinding,grOutput,ref report);
+            if ((active & 2) != 0) Bind(settings.GlBinding,glOutput,ref report);
             keyboard.Apply(desired);
         }
-        private void Bind(ButtonBinding binding, ref GamepadReport report)
+        private void Bind(ButtonBinding binding,GamepadReport output,ref GamepadReport report)
         {
-            if (binding.Kind == BindingKind.Gamepad) BindingCatalog.AddGamepad(ref report, binding.GamepadButton);
+            if (binding.Kind == BindingKind.Gamepad)
+            {
+                // Each report starts with the physical controls. Merge all held
+                // sources before the one XInput update, including shared targets.
+                report.Buttons |= output.Buttons;
+                report.LeftTrigger |= output.LeftTrigger;
+                report.RightTrigger |= output.RightTrigger;
+            }
             else if (binding.Kind == BindingKind.Keyboard)
             {
                 if ((binding.Modifiers & 1) != 0) desired.Add(162);

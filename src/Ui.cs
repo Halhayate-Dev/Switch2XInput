@@ -1,10 +1,13 @@
 ﻿using System;
 using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -42,18 +45,19 @@ namespace Switch2XInput
         internal void Activity(string message){view.Activity(message);}
         internal void RebuildLanguage(AppSettings settings,StartupMode? mode,string warning)
         {
+            string selected=view.EditingPath;
             int page=view.CurrentPage;double offset=view.Find<ScrollViewer>("PageScroll").VerticalOffset;
-            view=new SettingsView(this,context);host.Child=view.Root;view.SetSettings(settings,mode,warning);view.SelectPage(page);
+            view=new SettingsView(this,context);host.Child=view.Root;view.SetSettings(settings,mode,warning);view.SelectProfile(selected);view.SelectPage(page);
             var updated=view;updated.Root.Dispatcher.BeginInvoke(new Action(delegate{updated.Find<ScrollViewer>("PageScroll").ScrollToVerticalOffset(offset);}));
         }
-        internal void UpdateState(BridgeSnapshot state,bool running,bool busy,bool matchLabels) { view.UpdateState(state,running,busy,matchLabels); }
+        internal void UpdateState(BridgeSnapshot state,bool running,bool busy) { view.UpdateState(state,running,busy); }
         internal void ShowSteamPage(){view.ShowSteamPage();}
         internal void UpdateSteamState(CompatibilityStatus state,SteamClientState client,bool busy,string notice){view.UpdateSteamState(state,client,busy,notice);}
         internal void Saved() { view.Activity(L.T("notice.saved")); }
         internal void SetExiting() { Enabled=false; view.Activity(L.T("status.exiting")); }
     }
 
-    internal sealed class SettingsView
+    internal sealed partial class SettingsView
     {
         internal readonly UserControl Root;
         private readonly SettingsForm form;
@@ -74,6 +78,7 @@ namespace Switch2XInput
             preview=new PadPreview(); Find<ContentControl>("ControllerPreview").Content=preview;
             Find<ComboBox>("Layout").Items.Add(L.T("layout.position"));
             Find<ComboBox>("Layout").Items.Add(L.T("layout.labels"));
+            WireProfiles();
             Find<ComboBox>("StartupMode").ItemsSource=new[] {L.T("startup.off"),L.T("startup.normal"),L.T("startup.admin")};
             Find<ComboBox>("Language").ItemsSource=L.Choices;
             System.Windows.Automation.AutomationProperties.SetName(Find<ComboBox>("Language"),L.T("language.title"));
@@ -102,7 +107,15 @@ namespace Switch2XInput
                 try { AppPrivileges.SetNumLock(!AppPrivileges.NumLock); }
                 catch(Exception error) { if(form!=null)Forms.MessageBox.Show(form,error.Message,"Switch2XInput"); }
             };
-            Button("TestKeysButton").Click+=delegate { using(var test=new KeyboardTestForm())test.ShowDialog(form); };
+            Button("TestKeysButton").Click+=delegate {
+                if(context!=null && !context.HasSavedProfile(EditingPath)){Activity(L.T("profile.saveFirst"));return;}
+                using(var test=new KeyboardTestForm())
+                {
+                    if(EditingPath!=null)test.Text+=" · "+Path.GetFileName(EditingPath);
+                    try { ForegroundApp.SetTestWindow(test.Handle,EditingPath);test.ShowDialog(form); }
+                    finally { ForegroundApp.SetTestWindow(IntPtr.Zero,null); }
+                }
+            };
             Button("SaveButton").Click+=async delegate {
                 if(context==null)return;
                 try { await context.ApplyAsync(GetSettings(),SelectedStartupMode); }
@@ -119,6 +132,7 @@ namespace Switch2XInput
         internal void SelectPage(int page)
         {
             CurrentPage=page;
+            Find<Border>("ProfileBar").Visibility=page==0?Visibility.Visible:Visibility.Collapsed;
             Find<StackPanel>("ControllerPage").Visibility=page==0?Visibility.Visible:Visibility.Collapsed;
             Find<StackPanel>("SteamPage").Visibility=page==1?Visibility.Visible:Visibility.Collapsed;
             Find<StackPanel>("StartupPage").Visibility=page==2?Visibility.Visible:Visibility.Collapsed;
@@ -149,22 +163,25 @@ namespace Switch2XInput
         internal static SolidColorBrush Brush(string color) { return new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); }
         internal void SetSettings(AppSettings settings,StartupMode? mode,string warning)
         {
-            Find<ComboBox>("Layout").SelectedIndex=settings.MatchLabels?1:0;
+            string selected=EditingPath;
+            draft=settings.Copy();
+            RefreshChoices(selected);
             var languages=Find<ComboBox>("Language");languages.SelectedIndex=-1;
             foreach(LanguageChoice choice in languages.Items)if(string.Equals(choice.Code,settings.Language,StringComparison.OrdinalIgnoreCase))languages.SelectedItem=choice;
             if(languages.SelectedIndex<0){foreach(LanguageChoice choice in languages.Items)if(choice.Code=="en-US")languages.SelectedItem=choice;Activity(L.T("language.fallback",settings.Language));}
-            Find<Slider>("Deadzone").Value=settings.DeadzonePercent;
             Find<CheckBox>("AutoConvert").IsChecked=settings.StartConversionOnLaunch;
             Find<CheckBox>("StartupInTray").IsChecked=settings.StartupInTray;
             Find<ComboBox>("StartupMode").SelectedIndex=mode.HasValue?(int)mode.Value:-1;
             Text("StartupWarning").Text=warning;
-            Gl.SetBinding(settings.GlBinding); Gr.SetBinding(settings.GrBinding);
         }
         internal AppSettings GetSettings()
         {
-            return new AppSettings { Language=((LanguageChoice)Find<ComboBox>("Language").SelectedItem).Code,MatchLabels=Find<ComboBox>("Layout").SelectedIndex==1,DeadzonePercent=(int)Find<Slider>("Deadzone").Value,
-                StartConversionOnLaunch=Find<CheckBox>("AutoConvert").IsChecked==true,StartupInTray=Find<CheckBox>("StartupInTray").IsChecked==true,
-                GlBinding=Gl.GetBinding(),GrBinding=Gr.GetBinding() };
+            StoreMapping();
+            draft.Language=((LanguageChoice)Find<ComboBox>("Language").SelectedItem).Code;
+            draft.StartConversionOnLaunch=Find<CheckBox>("AutoConvert").IsChecked==true;
+            draft.StartupInTray=Find<CheckBox>("StartupInTray").IsChecked==true;
+            draft.Validate();
+            return draft.Copy();
         }
         private void UpdateStartupDescription()
         {
@@ -175,7 +192,7 @@ namespace Switch2XInput
             }
         }
         internal void Activity(string message) { Text("Activity").Text=message; }
-        internal void UpdateState(BridgeSnapshot state,bool running,bool busy,bool matchLabels=true)
+        internal void UpdateState(BridgeSnapshot state,bool running,bool busy)
         {
             var r=state.Report;
             Text("DeviceStatus").Text=state.Connected?L.T("device.connected"):running?L.T("device.waiting"):L.T("device.stopped");
@@ -188,7 +205,12 @@ namespace Switch2XInput
             Text("BackState").Text=L.T("input.backState",(state.BackButtons&2)!=0?L.T("input.pressed"):"—",(state.BackButtons&1)!=0?L.T("input.pressed"):"—");
             Text("Calibration").Text=state.Calibration.Length>0?state.Calibration:L.T("device.usbInfo");
             Gl.Pressed=(state.BackButtons&2)!=0; Gr.Pressed=(state.BackButtons&1)!=0;
-            preview.SetReport(r,state.Connected,matchLabels);
+            preview.SetReport(state.Physical,state.Connected,true);
+            string active=state.ProfilePath==null?L.T("profile.default"):Path.GetFileName(state.ProfilePath);
+            Text("ActiveProfile").Text=state.Connected?L.T("profile.active",active):"";
+            Text("ActiveProfile").ToolTip=state.ProfilePath;
+            Find<StackPanel>("ControllerPage").IsEnabled=!busy;
+            Find<Border>("ProfileBar").IsEnabled=!busy;
             Button("ToggleButton").Content=running?L.T("action.pause"):L.T("action.resume");
             foreach(string name in new[]{"ToggleButton","SaveButton","NumLockButton","QuitButton","ReloadLanguages","OpenLanguageFolder"})Button(name).IsEnabled=!busy;
             Button("PrivilegeButton").IsEnabled=!busy&&!AppPrivileges.Elevated;
@@ -198,10 +220,59 @@ namespace Switch2XInput
         }
     }
 
+    internal sealed class GamepadButtonsView : StackPanel
+    {
+        private readonly Dictionary<string,ToggleButton> buttons=new Dictionary<string,ToggleButton>();
+        private readonly List<string> selected=new List<string>();
+        private readonly TextBlock summary=new TextBlock{FontSize=12,TextWrapping=TextWrapping.Wrap,
+            VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
+        private readonly Button clear=new Button{Content=L.T("binding.clear"),FontSize=11,Padding=new Thickness(9,4,9,4)};
+        internal string[] Selected { get { return selected.ToArray(); } }
+        internal GamepadButtonsView(string side)
+        {
+            var bar=new DockPanel{Margin=new Thickness(0,0,0,5)};
+            DockPanel.SetDock(clear,Dock.Right);
+            bar.Children.Add(clear);bar.Children.Add(summary);Children.Add(bar);
+            clear.Click+=delegate{SetButtons(null,null);};
+            System.Windows.Automation.AutomationProperties.SetName(clear,side+" "+L.T("binding.clear"));
+            foreach(var group in new[]{new[]{"A","B","X","Y"},new[]{"LB","RB","LT","RT"},
+                new[]{"Back","Start","LS","RS","Home"},new[]{"↑","↓","←","→"}})
+            {
+                var row=new UniformGrid{Rows=1,Margin=new Thickness(-3,0,-3,0)};
+                foreach(string label in group)
+                {
+                    var tile=new ToggleButton{Content=label,FontSize=12};
+                    tile.SetResourceReference(StyleProperty,"PadToggle");
+                    System.Windows.Automation.AutomationProperties.SetName(tile,side+" "+label);
+                    tile.Checked+=delegate{selected.Add(label);RefreshSummary();};
+                    tile.Unchecked+=delegate{selected.Remove(label);RefreshSummary();};
+                    row.Children.Add(tile);buttons.Add(label,tile);
+                }
+                Children.Add(row);
+            }
+            RefreshSummary();
+        }
+        internal void SetButtons(string first,string[] others)
+        {
+            foreach(var button in buttons.Values)button.IsChecked=false;
+            if(first!=null)buttons[first].IsChecked=true;
+            if(others!=null)foreach(string name in others)buttons[name].IsChecked=true;
+        }
+        private void RefreshSummary()
+        {
+            clear.IsEnabled=selected.Count>0;
+            summary.Text=selected.Count==0 ? L.T("binding.emptyButtons") : string.Join(" + ",selected);
+            summary.Foreground=SettingsView.Brush(selected.Count==0?"#A1ACC1":"#D2C4F7");
+        }
+    }
+
     internal sealed class BindingEditorView
     {
         internal readonly StackPanel Root=new StackPanel();
         private readonly ComboBox kind=new ComboBox(),target=new ComboBox();
+        // A separate editor choice keeps existing single-button mappings intact.
+        private const int Multiple=3;
+        internal readonly GamepadButtonsView Multi;
         private readonly CheckBox ctrl=new CheckBox{Content="Ctrl"},shift=new CheckBox{Content="Shift"},alt=new CheckBox{Content="Alt"};
         private readonly Button capture=new Button{Content=L.T("binding.capture"),Padding=new Thickness(12,7,12,7)};
         private readonly StackPanel modifiers=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,2,0,0)};
@@ -211,11 +282,12 @@ namespace Switch2XInput
             var header=new Grid{Margin=new Thickness(0,0,0,14)};
             header.Children.Add(new TextBlock{Text=name,FontSize=21,FontWeight=FontWeights.SemiBold,Foreground=SettingsView.Brush("#D2C4F7")});
             indicator.Text=name=="GL"?L.T("binding.leftBack"):L.T("binding.rightBack");header.Children.Add(indicator);Root.Children.Add(header);
-            kind.ItemsSource=new[]{L.T("binding.none"),L.T("binding.gamepad"),L.T("binding.keyboard")};
+            kind.ItemsSource=new[]{L.T("binding.none"),L.T("binding.gamepad"),L.T("binding.keyboard"),L.T("binding.multi")};
             kind.Margin=new Thickness(0,0,0,8); target.Margin=new Thickness(0,0,0,8);
             System.Windows.Automation.AutomationProperties.SetName(kind,name+L.T("accessibility.kindSuffix"));
             System.Windows.Automation.AutomationProperties.SetName(target,name+L.T("accessibility.targetSuffix"));
             Root.Children.Add(kind);Root.Children.Add(target);
+            Multi=new GamepadButtonsView(name);Root.Children.Add(Multi);
             foreach(var box in new[]{ctrl,shift,alt}){box.Margin=new Thickness(0,4,16,8);modifiers.Children.Add(box);}
             Root.Children.Add(modifiers);Root.Children.Add(capture);
             kind.SelectionChanged+=delegate{Populate();};kind.SelectedIndex=0;
@@ -226,11 +298,18 @@ namespace Switch2XInput
         internal bool Pressed { set { indicator.Text=value?L.T("input.pressedBadge"):L.T("binding.back");indicator.Foreground=SettingsView.Brush(value?"#C1AEFF":"#7E899F"); } }
         private void Populate()
         {
-            target.Items.Clear();bool keyboard=kind.SelectedIndex==2;
-            if(kind.SelectedIndex==1)foreach(string button in BindingCatalog.PadTargets)target.Items.Add(button);
+            bool multi=kind.SelectedIndex==Multiple;
+            bool keyboard=kind.SelectedIndex==(int)BindingKind.Keyboard;
+            string previous=target.SelectedItem as string;
+            if(multi && previous!=null)Multi.SetButtons(previous,null);
+            target.Items.Clear();
+            if(kind.SelectedIndex==(int)BindingKind.Gamepad)foreach(string button in BindingCatalog.PadTargets)target.Items.Add(button);
             if(keyboard)foreach(int code in BindingCatalog.CommonKeys())target.Items.Add(new KeyChoice(code));
+            Multi.Visibility=multi?Visibility.Visible:Visibility.Collapsed;
+            target.Visibility=multi?Visibility.Collapsed:Visibility.Visible;
             target.IsEnabled=kind.SelectedIndex!=0;capture.Visibility=modifiers.Visibility=keyboard?Visibility.Visible:Visibility.Collapsed;
             if(target.Items.Count>0)target.SelectedIndex=0;
+            if(kind.SelectedIndex==(int)BindingKind.Gamepad && Multi.Selected.Length>0) target.SelectedItem=Multi.Selected[0];
         }
         private void SelectKey(int key)
         {
@@ -239,15 +318,28 @@ namespace Switch2XInput
         }
         internal void SetBinding(ButtonBinding binding)
         {
-            kind.SelectedIndex=(int)binding.Kind;
+            bool multi=binding.Kind==BindingKind.Gamepad && binding.AdditionalButtons!=null;
+            kind.SelectedIndex=multi?Multiple:(int)binding.Kind;
+            Multi.SetButtons(multi?binding.GamepadButton:null,binding.AdditionalButtons);
             if(binding.Kind==BindingKind.Keyboard)SelectKey(binding.KeyCode);
-            if(binding.Kind==BindingKind.Gamepad)target.SelectedItem=binding.GamepadButton;
+            if(binding.Kind==BindingKind.Gamepad && !multi)target.SelectedItem=binding.GamepadButton;
             ctrl.IsChecked=(binding.Modifiers&1)!=0;shift.IsChecked=(binding.Modifiers&2)!=0;alt.IsChecked=(binding.Modifiers&4)!=0;
         }
         internal ButtonBinding GetBinding()
         {
-            var result=new ButtonBinding{Kind=(BindingKind)Math.Max(0,kind.SelectedIndex)};
-            if(result.Kind==BindingKind.Gamepad)result.GamepadButton=(string)target.SelectedItem;
+            var result=new ButtonBinding();
+            if(kind.SelectedIndex==Multiple)
+            {
+                var buttons=Multi.Selected;
+                if(buttons.Length==0)return result;
+                result.Kind=BindingKind.Gamepad;
+                result.GamepadButton=buttons[0];result.AdditionalButtons=buttons.Skip(1).ToArray();
+            }
+            else
+            {
+                result.Kind=(BindingKind)Math.Max(0,kind.SelectedIndex);
+                if(result.Kind==BindingKind.Gamepad)result.GamepadButton=(string)target.SelectedItem;
+            }
             if(result.Kind==BindingKind.Keyboard){result.KeyCode=((KeyChoice)target.SelectedItem).Code;result.Modifiers=(ctrl.IsChecked==true?1:0)|(shift.IsChecked==true?2:0)|(alt.IsChecked==true?4:0);}
             result.Validate();return result;
         }

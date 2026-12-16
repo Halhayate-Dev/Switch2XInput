@@ -8,7 +8,7 @@
 
 Windows 10/11 x64, .NET Framework 4.8, and PowerShell.
 
-The compiler and 80 unit tests do not require a controller or ViGEmBus. The build script also packages native DLLs from the binary release. Running the app requires those DLLs and ViGEmBus.
+The compiler and 97 unit tests do not require a controller or ViGEmBus. The build script also packages native DLLs from the binary release. Running the app requires those DLLs and ViGEmBus.
 
 ## Building
 
@@ -46,9 +46,19 @@ After building, render the Japanese and English settings screens without accessi
 .\.build\ProtocolTests.exe --ui .\.build\preview
 ```
 
-A normal build runs 80 unit tests. The test executable's Windows integration-test arguments are not run automatically.
+A normal build runs 97 unit tests. The test executable's Windows integration-test arguments are not run automatically.
 
 See [locales/README.txt](locales/README.txt) for translation editing and language-file creation.
+
+### Multiple gamepad buttons
+
+A gamepad binding keeps its first Xbox target in GamepadButton. Multiple-button mode stores the other targets in the optional AdditionalButtons array. Each profile gets its own copy. BackButtonMapper combines the outputs with the physical controls in a single report. The UI tests cover both languages, profile changes, clearing one side and switching back to a single button or keyboard shortcut.
+
+### Per-app profiles
+
+Profiles.cs resolves the foreground executable and handles routing, swaps and key releases. ProfileEditor.cs keeps the unsaved UI draft separate. Existing settings.json files load as Default. Each entry in Profiles stores the full executable path and an independent mapping.
+
+Run .\.build\ProtocolTests.exe --foreground-check on an interactive Windows desktop to test foreground resolution with simulated inputs. This test sends no keys, saves no settings and requires no driver.
 
 ## License
 

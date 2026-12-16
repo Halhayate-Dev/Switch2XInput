@@ -10,20 +10,23 @@ namespace Switch2XInput
     {
         internal readonly string Status, Calibration;
         internal readonly bool Connected;
-        internal readonly GamepadReport Report;
+        internal readonly GamepadReport Report, Physical;
+        internal readonly string ProfilePath;
         internal readonly long Reports;
         internal readonly byte BackButtons;
-        internal BridgeSnapshot(string status, bool connected, GamepadReport report, long reports, string calibration, byte backButtons = 0)
-        { Status = status; Connected = connected; Report = report; Reports = reports; Calibration = calibration; BackButtons = backButtons; }
+        internal BridgeSnapshot(string status, bool connected, GamepadReport report, long reports, string calibration, byte backButtons = 0, GamepadReport? physical = null, string profilePath = null)
+        { Status = status; Connected = connected; Report = report; Physical = physical ?? report; ProfilePath=profilePath; Reports = reports; Calibration = calibration; BackButtons = backButtons; }
     }
 
     internal static class SessionLoop
     {
         internal static void Run(IInputDevice input, IXboxOutput output, AppSettings settings, CancellationToken token,
-            Action<GamepadReport, byte> received, Func<long> milliseconds, KeyboardState keyboard = null)
+            Action<GamepadReport, byte, GamepadReport, string> received, Func<long> milliseconds,
+            KeyboardState keyboard = null, Func<long,string> foreground = null)
         {
             long lastInput = milliseconds();
-            var mapping = new BackButtonMapper(settings, keyboard ?? new KeyboardState(new WindowsKeyboardSender()));
+            var mapping = new ProfileRouter(settings, keyboard ?? new KeyboardState(new WindowsKeyboardSender()));
+            if(foreground==null && settings.Profiles.Count>0)foreground=new ForegroundApp().Current;
             try
             {
                 while (true)
@@ -32,12 +35,14 @@ namespace Switch2XInput
                     byte[] data = input.Read(20);
                     token.ThrowIfCancellationRequested();
                     long now = milliseconds();
-                    GamepadReport report;
-                    if (Protocol.TryDecode(data, input.Calibration, settings.MatchLabels, settings.DeadzonePercent, out report))
+                    mapping.Select(foreground==null ? null : foreground(now));
+                    GamepadReport physical;
+                    if (Protocol.TryDecode(data, input.Calibration, true, mapping.Active.DeadzonePercent, out physical))
                     {
                         lastInput = now;
-                        mapping.Apply(data, ref report);
-                        output.Attach(); output.Update(report); received(report, BackButtonMapper.PhysicalButtons(data));
+                        GamepadReport report=mapping.Map(data,physical);
+                        output.Attach(); output.Update(report);
+                        received(report,BackButtonMapper.PhysicalButtons(data),physical,mapping.Active.ProfilePath);
                     }
                     if (now - lastInput > 250) throw new IOException(L.T("status.inputStale"));
                 }
@@ -96,13 +101,13 @@ namespace Switch2XInput
                         {
                             SetStatus(L.T("status.waitingInput"));
                             long lastDisplay = -100;
-                            SessionLoop.Run(input, output, settings, token, delegate(GamepadReport report, byte backButtons)
+                            SessionLoop.Run(input, output, settings, token, delegate(GamepadReport report, byte backButtons, GamepadReport physical, string profilePath)
                             {
                                 long total = Interlocked.Increment(ref reports);
                                 if (clock.ElapsedMilliseconds - lastDisplay >= 100)
                                 {
                                     if (!snapshot.Connected) AppLog.Write(L.T("log.usbStarted") + input.CalibrationSource);
-                                    snapshot = new BridgeSnapshot(L.T("status.converting"), true, report, total, input.CalibrationSource, backButtons);
+                                    snapshot = new BridgeSnapshot(L.T("status.converting"), true, report, total, input.CalibrationSource, backButtons,physical,profilePath);
                                     lastDisplay = clock.ElapsedMilliseconds;
                                 }
                             }, delegate { return clock.ElapsedMilliseconds; }, keyboard);

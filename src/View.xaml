@@ -7,6 +7,51 @@
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="Background" Value="#34384A"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Chrome" Property="Opacity" Value=".65"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value=".4"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="#C1AEFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#A88BEF"/><Setter Property="Foreground" Value="#15111F"/><Setter Property="BorderBrush" Value="#A88BEF"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style x:Key="PadToggle" TargetType="ToggleButton">
+      <Setter Property="Foreground" Value="#D2D7E8"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Height" Value="31"/>
+      <Setter Property="Margin" Value="3"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border Name="Tile" CornerRadius="6" BorderThickness="1" BorderBrush="#3B4255" Background="#252936">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Name="Mark" Visibility="Collapsed" Text="✓" Margin="0,0,4,0"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#39354C"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+                <Setter TargetName="Tile" Property="Background" Value="#B59AF4"/>
+                <Setter TargetName="Tile" Property="BorderBrush" Value="#CEBAFF"/>
+                <Setter Property="Foreground" Value="#1A152B"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Opacity" Value=".7"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="White"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="AppChoice" TargetType="MenuItem">
+      <Setter Property="Foreground" Value="#E8E8F2"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="MenuItem">
+            <Border Name="Item" Background="#252936" Padding="14,8" CornerRadius="4">
+              <ContentPresenter ContentSource="Header"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#49415F"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
     <Style TargetType="ComboBox">
       <Setter Property="Padding" Value="8,7"/><Setter Property="Foreground" Value="#E8E8F2"/><Setter Property="Background" Value="#252936"/><Setter Property="BorderBrush" Value="#3B4255"/><Setter Property="MinHeight" Value="36"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox"><Grid>
@@ -55,13 +100,33 @@
       </DockPanel>
     </Border>
     <Grid Grid.Column="1" Margin="30,26,30,22">
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
       <Grid Margin="0,0,0,22"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel><TextBlock Name="PageTitle" TextWrapping="Wrap" Text="{DynamicResource i18n.page.controllerTitle}" FontSize="27" FontWeight="SemiBold"/><TextBlock Name="PageSubtitle" TextWrapping="Wrap" Text="{DynamicResource i18n.page.controllerSubtitle}" Foreground="#929CB1" Margin="0,8,0,0"/></StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0"><Button Name="ToggleButton" Content="{DynamicResource i18n.action.pause}" Margin="0,0,8,0" Padding="12,9"/><Button Name="HideButton" Content="{DynamicResource i18n.action.hide}" Padding="12,9"/></StackPanel>
       </Grid>
-      <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,18" Background="#1C2330"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Name="RuntimeStatus" Text="{DynamicResource i18n.status.initialWaiting}" TextWrapping="Wrap" Foreground="#A8B9D7"/><TextBlock Name="ReportCount" Grid.Column="1" Text="USB / XINPUT" Foreground="#A195BE" Margin="12,0,0,0" FontSize="11" VerticalAlignment="Center"/></Grid></Border>
-      <ScrollViewer Name="PageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+      <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,18" Background="#1C2330">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBlock Name="RuntimeStatus" Text="{DynamicResource i18n.status.initialWaiting}" TextWrapping="Wrap" Foreground="#A8B9D7"/>
+          <TextBlock Grid.Column="1" Name="ActiveProfile" MaxWidth="230" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="12" Foreground="#D2C4F7" Margin="8,0,4,0"/>
+          <TextBlock Grid.Column="2" Name="ReportCount" Text="USB / XINPUT" Foreground="#A195BE" Margin="12,0,0,0" FontSize="11" VerticalAlignment="Center"/>
+        </Grid>
+      </Border>
+      <Border Name="ProfileBar" Grid.Row="2" Style="{StaticResource Card}" Padding="16,13" Margin="0,0,0,14">
+              <StackPanel>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{DynamicResource i18n.profile.edit}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,14,0"/>
+                  <ComboBox Name="ProfileList" Grid.Column="1" MinWidth="130"/>
+                  <Button Name="AddProfile" Grid.Column="2" Content="{DynamicResource i18n.profile.add}" Padding="12,8" Margin="10,0,0,0" Background="#39324C" Foreground="#E4D9FF"/>
+                  <Button Name="RunningApps" Grid.Column="3" Content="{DynamicResource i18n.profile.running}" Padding="12,8" Margin="8,0,0,0"/>
+                  <Button Name="RemoveProfile" Grid.Column="4" Content="{DynamicResource i18n.profile.remove}" Padding="12,8" Margin="8,0,0,0"/>
+                </Grid>
+                <TextBlock Name="ProfileHint" TextTrimming="CharacterEllipsis" Foreground="#929CB1" FontSize="11" Margin="0,8,0,0"/>
+              </StackPanel>
+      </Border>
+      <ScrollViewer Name="PageScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
         <Grid>
           <StackPanel Name="ControllerPage">
             <Border Style="{StaticResource Card}" Padding="20,16">
@@ -82,6 +147,20 @@
                 <StackPanel><TextBlock Text="A / B / X / Y" FontWeight="SemiBold" Margin="0,0,0,10"/><ComboBox Name="Layout"/></StackPanel>
                 <StackPanel Grid.Column="2"><Grid Margin="0,0,0,8"><TextBlock Text="{DynamicResource i18n.input.deadzone}" FontWeight="SemiBold"/><TextBlock Name="DeadzoneValue" Text="8%" HorizontalAlignment="Right" Foreground="#C1AEFF"/></Grid><Slider Name="Deadzone" Minimum="0" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True" Margin="0,6,0,0" ToolTip="{DynamicResource i18n.input.deadzoneHint}"/></StackPanel>
               </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}" Margin="0,16,0,0" Padding="18">
+              <StackPanel>
+                <TextBlock Text="{DynamicResource i18n.swap.title}" FontSize="16" FontWeight="SemiBold"/>
+                <TextBlock Text="{DynamicResource i18n.swap.help}" Style="{StaticResource Muted}" Margin="0,6,0,0" FontSize="12"/>
+                <Grid Name="SwapSelectors" Margin="0,12,0,0">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <ComboBox Name="FirstButton"/>
+                  <TextBlock Grid.Column="1" Text="↔" VerticalAlignment="Center" Margin="14,0" FontSize="18" Foreground="#C1AEFF"/>
+                  <ComboBox Name="SecondButton" Grid.Column="2"/>
+                  <Button Grid.Column="3" Name="AddSwap" Content="{DynamicResource i18n.swap.add}" Padding="16,8" Margin="12,0,0,0"/>
+                </Grid>
+                <WrapPanel Name="SwapList"/>
+              </StackPanel>
             </Border>
           </StackPanel>
           <StackPanel Name="SteamPage" Visibility="Collapsed">
@@ -137,7 +216,7 @@
           </StackPanel>
         </Grid>
       </ScrollViewer>
-      <Grid Grid.Row="3" Margin="0,18,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Grid Grid.Row="4" Margin="0,18,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <Border Background="#171B24" CornerRadius="9" Padding="13,10" Margin="0,0,12,0"><TextBlock Name="Activity" Text="{DynamicResource i18n.notice.savePrompt}" Foreground="#A2ADC2" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center"/></Border>
         <Button Grid.Column="1" Name="SaveButton" Content="{DynamicResource i18n.action.save}" Style="{StaticResource Primary}" Padding="24,10"/>
       </Grid>

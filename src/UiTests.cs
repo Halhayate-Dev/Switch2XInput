@@ -1,7 +1,9 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -41,7 +43,11 @@ namespace Switch2XInput
             view.UpdateState(new BridgeSnapshot(L.T("status.waitingController"),false,new GamepadReport(),0,""),true,false);
             Render(view,1180,850,1,Path.Combine(destination,"controller.png"));
             Render(view,1080,760,1.5,Path.Combine(destination,"controller-150pct.png"));
+            CheckProfileEditor(view,destination);
+            CheckMultiButtonEditor(view,destination);
+            view.SetSettings(settings,StartupMode.Administrator,"");
             view.ShowPage(true);Check(view.Find<StackPanel>("ControllerPage").Visibility==Visibility.Collapsed,"Page navigation");
+            Check(view.Find<Border>("ProfileBar").Visibility==Visibility.Collapsed,"Profile editing only on controller page");
             Render(view,1180,850,1,Path.Combine(destination,"startup.png"));
             view.SetSettings(settings,null,"登録状態を確認できません。モードを選択して保存し直せます。");
             Check(!view.SelectedStartupMode.HasValue,"Unknown registration must not appear off");
@@ -72,19 +78,110 @@ namespace Switch2XInput
             // Exercise the same replacement used by Save/Reload without touching
             // devices, settings files, Windows startup, or the running tray app.
             using(var form=new SettingsForm(null)){
-                form.SetSettings(settings,StartupMode.Administrator,"");form.ShowSteamPage();
+                var withApp=settings.Copy();withApp.Profiles.Add(settings.ForApplication(@"C:\Games\Example.exe"));
+                withApp.Profiles[0].GrBinding=new ButtonBinding{Kind=BindingKind.Gamepad,GamepadButton="A",AdditionalButtons=new[]{"LB","RT"}};
+                form.SetSettings(withApp,StartupMode.Administrator,"");form.ShowSteamPage();
+                var original=(UserControl)((System.Windows.Forms.Integration.ElementHost)form.Controls[0]).Child;
+                ((ComboBox)original.FindName("ProfileList")).SelectedIndex=1;
                 var draft=form.GetSettings();draft.DeadzonePercent=17;draft.GlBinding.KeyCode=0x74;
                 string before=L.Code;L.Select(before=="ja-JP"?"en-US":"ja-JP");
                 form.RebuildLanguage(draft,StartupMode.Normal,"");
                 var after=form.GetSettings();
                 Check(after.DeadzonePercent==17&&after.GlBinding.KeyCode==0x74&&after.Language==draft.Language,"View replacement preserves unsaved settings");
+                Check(string.Join(",",after.Profiles[0].GrBinding.AdditionalButtons)=="LB,RT","Lost buttons on language reload");
                 Check(form.SelectedStartupMode==StartupMode.Normal,"View replacement preserves pending startup mode");
                 var host=(System.Windows.Forms.Integration.ElementHost)form.Controls[0];var rebuilt=(UserControl)host.Child;
+                Check(((ComboBox)rebuilt.FindName("ProfileList")).SelectedIndex==1,"Profile selection lost on language switch");
                 Check(((StackPanel)rebuilt.FindName("SteamPage")).Visibility==Visibility.Visible,"View replacement preserves selected page");
                 Check(((Button)rebuilt.FindName("SaveButton")).Content.ToString()==L.T("action.save"),"Replacement uses selected language");
                 L.Select(before);
             }
-            Console.WriteLine("PASS "+L.Code+" WPF settings/chords, language replacement/reload draft preservation, Steam actions/navigation and 100/150% rendering");
+            Console.WriteLine("PASS "+L.Code+" WPF multi-button selection, profiles, swaps, settings/chords, language replacement/reload draft preservation, Steam actions/navigation and 100/150% rendering");
+        }
+        private static void CheckMultiButtonEditor(SettingsView view,string destination)
+        {
+            const string path=@"C:\Games\Example.exe";
+            view.AddProfile(path);
+            var glKind=view.Gl.Root.Children.OfType<ComboBox>().First();
+            var grKind=view.Gr.Root.Children.OfType<ComboBox>().First();
+            var left=view.Gl.Multi.Children.OfType<UniformGrid>().SelectMany(r=>r.Children.OfType<ToggleButton>()).ToDictionary(t=>t.Content.ToString());
+            var right=view.Gr.Multi.Children.OfType<UniformGrid>().SelectMany(r=>r.Children.OfType<ToggleButton>()).ToDictionary(t=>t.Content.ToString());
+            Check(left.Count==BindingCatalog.PadTargets.Length && BindingCatalog.PadTargets.All(t=>left.ContainsKey(t) && right.ContainsKey(t)),"Missing Xbox tiles");
+            view.Gl.SetBinding(new ButtonBinding{Kind=BindingKind.Gamepad,GamepadButton="LB"});
+            glKind.SelectedItem=L.T("binding.multi");grKind.SelectedItem=L.T("binding.multi");
+            Check(left["LB"].IsChecked==true && view.Gr.GetBinding().Kind==BindingKind.None,"Carry over single target only");
+            left["RB"].IsChecked=true;left["A"].IsChecked=true;left["B"].IsChecked=true;left["B"].IsChecked=false;
+            right["RT"].IsChecked=true;right["X"].IsChecked=true;
+            var saved=view.GetSettings();
+            var mapping=saved.Profiles.Single();
+            Check(mapping.GlBinding.GamepadButton=="LB" && string.Join(",",mapping.GlBinding.AdditionalButtons)=="RB,A","GL click order");
+            Check(mapping.GrBinding.GamepadButton=="RT" && mapping.GrBinding.AdditionalButtons.Single()=="X","GR combination");
+            view.SelectProfile(null);
+            Check(view.Gl.Multi.Visibility==Visibility.Collapsed && view.Gr.Multi.Selected.Length==0,"Leaked app tiles into common editor");
+            view.SelectProfile(path);
+            Check(left["A"].IsChecked==true && right["X"].IsChecked==true && right["A"].IsChecked==false,"Restored tile state");
+            view.SetSettings(saved,StartupMode.Administrator,"");
+            view.UpdateState(new BridgeSnapshot(L.T("status.connectedConverting"),true,new GamepadReport(),2140,"",0,new GamepadReport(),path),true,false);
+            view.Activity(L.T("notice.saved"));
+            var scroll=view.Find<ScrollViewer>("PageScroll");
+            scroll.ScrollToVerticalOffset(290);
+            Render(view,1180,850,1,Path.Combine(destination,"multi.png"));
+            Render(view,1080,760,1.5,Path.Combine(destination,"multi-150pct.png"));
+            Check(left["A"].ActualWidth>50 && left["A"].ActualHeight>24,"Tile is too small");
+            var clear=view.Gl.Multi.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single();
+            clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(view.Gl.GetBinding().Kind==BindingKind.None && !clear.IsEnabled && view.Gr.GetBinding().AdditionalButtons.Single()=="X","Clear must affect only one side");
+            left["LT"].IsChecked=true;
+            Check(view.Gl.GetBinding().GamepadButton=="LT" && view.Gl.GetBinding().AdditionalButtons.Length==0,"Single selection in multi mode");
+            grKind.SelectedItem=L.T("binding.gamepad");
+            Check(view.Gr.GetBinding().GamepadButton=="RT" && view.Gr.GetBinding().AdditionalButtons==null,"Switch to single");
+            glKind.SelectedItem=L.T("binding.keyboard");
+            Check(view.Gl.GetBinding().Kind==BindingKind.Keyboard && view.Gl.GetBinding().AdditionalButtons==null,"Switch to keyboard");
+            view.RemoveCurrentProfile();scroll.ScrollToTop();
+        }
+        private static void CheckProfileEditor(SettingsView view,string destination)
+        {
+            const string path=@"C:\Games\Example.exe";
+            view.AddProfile(path);
+            Check(view.Gl.GetBinding().KeyCode==112 && view.EditingPath==path,"Copy common bindings");
+            view.Gl.SetBinding(new ButtonBinding{Kind=BindingKind.Gamepad,GamepadButton="RT"});
+            view.Find<Slider>("Deadzone").Value=14;
+            var add=view.Find<Button>("AddSwap");
+            view.Find<ComboBox>("SecondButton").SelectedItem="A";
+            Check(!add.IsEnabled,"Self swap");
+            view.Find<ComboBox>("SecondButton").SelectedItem="B";
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!view.Find<ComboBox>("FirstButton").Items.Contains("A"),"Overlapping pair");
+            view.Find<ComboBox>("FirstButton").SelectedItem="L";
+            view.Find<ComboBox>("SecondButton").SelectedItem="ZL";
+            add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            view.AddProfile(@"D:\Games\Example.exe");
+            Check(view.Gl.GetBinding().KeyCode==112 && view.GetSettings().Profiles[1].Swaps.Count==0,"New profile copied another app");
+            var choices=view.Find<ComboBox>("ProfileList").Items;
+            Check(!Equals(choices[1],choices[2]),"Identical names in separate directories must be distinguishable");
+            view.RemoveCurrentProfile();
+            Check(view.EditingPath==null && !view.Find<Button>("RemoveProfile").IsEnabled,"Common settings deletion");
+            view.AddProfile(path.ToUpperInvariant());
+            var saved=view.GetSettings();
+            Check(saved.Profiles.Count==1 && saved.Profiles[0].Swaps.Count==2 && saved.Profiles[0].GlBinding.GamepadButton=="RT" &&
+                saved.Profiles[0].DeadzonePercent==14 && saved.GlBinding.KeyCode==112 && saved.Swaps.Count==0,"Draft preservation");
+            view.SetSettings(saved,StartupMode.Administrator,"");
+            var output=new GamepadReport{Buttons=0x2000};
+            view.UpdateState(new BridgeSnapshot(L.T("status.connectedConverting"),true,output,1792,"",0,new GamepadReport{Buttons=0x1000},path),true,false);
+            Check(view.Find<TextBlock>("ActiveProfile").Text.Contains("Example.exe"),"Active indicator");
+            view.Activity(L.T("notice.saved"));
+            Render(view,1180,850,1,Path.Combine(destination,"profile.png"));
+            Check(view.Find<TextBlock>("ActiveProfile").ActualWidth>60,"Active profile label must be visible");
+            var scroll=view.Find<ScrollViewer>("PageScroll");
+            scroll.ScrollToEnd();
+            Render(view,1180,850,1,Path.Combine(destination,"profile-swaps.png"));
+            Render(view,1080,760,1.5,Path.Combine(destination,"profile-swaps-150pct.png"));
+            var list=view.Find<WrapPanel>("SwapList");
+            ((Button)list.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(view.GetSettings().Profiles[0].Swaps.Count==1 && saved.Profiles[0].Swaps.Count==2,"Draft pair removal");
+            view.RemoveCurrentProfile();
+            Check(view.GetSettings().Profiles.Count==0 && saved.Profiles.Count==1,"Draft profile removal");
+            scroll.ScrollToTop();
         }
         private static void Render(SettingsView view,double width,double height,double scale,string path)
         {

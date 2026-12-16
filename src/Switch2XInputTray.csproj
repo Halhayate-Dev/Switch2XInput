@@ -10,7 +10,7 @@
     <Reference Include="System"/><Reference Include="System.Core"/><Reference Include="System.Drawing"/>
     <Reference Include="System.Windows.Forms"/><Reference Include="System.Runtime.Serialization"/><Reference Include="System.Xml"/><Reference Include="System.Xml.Linq"/><Reference Include="Microsoft.CSharp"/><Reference Include="System.Xaml"/><Reference Include="WindowsBase"/><Reference Include="PresentationCore"/><Reference Include="PresentationFramework"/><Reference Include="WindowsFormsIntegration"/>
     <Compile Include="Protocol.cs"/><Compile Include="Native.cs"/><Compile Include="UsbController.cs"/>
-    <Compile Include="XboxOutput.cs"/><Compile Include="Settings.cs"/><Compile Include="Localization.cs"/><Compile Include="Remapping.cs"/><Compile Include="AppPrivileges.cs"/><Compile Include="Startup.cs"/><Compile Include="SteamCompatibility.cs"/><Compile Include="SteamClient.cs"/><Compile Include="Ui.cs"/><Compile Include="BindingEditor.cs"/><Compile Include="BridgeService.cs"/><Compile Include="TrayApp.cs"/>
+    <Compile Include="XboxOutput.cs"/><Compile Include="Settings.cs"/><Compile Include="Profiles.cs"/><Compile Include="ProfileEditor.cs"/><Compile Include="Localization.cs"/><Compile Include="Remapping.cs"/><Compile Include="AppPrivileges.cs"/><Compile Include="Startup.cs"/><Compile Include="SteamCompatibility.cs"/><Compile Include="SteamClient.cs"/><Compile Include="Ui.cs"/><Compile Include="BindingEditor.cs"/><Compile Include="BridgeService.cs"/><Compile Include="TrayApp.cs"/>
   </ItemGroup>
   <ItemGroup><EmbeddedResource Include="View.xaml"><LogicalName>Switch2XInput.View.xaml</LogicalName></EmbeddedResource></ItemGroup>
   <ItemGroup>

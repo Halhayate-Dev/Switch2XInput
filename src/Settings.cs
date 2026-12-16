@@ -4,32 +4,45 @@ using System.Globalization;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Text;
-using Microsoft.Win32;
+using System.Collections.Generic;
 
 namespace Switch2XInput
 {
     [DataContract]
-    public sealed class AppSettings
+    public sealed class AppSettings : ControllerMapping
     {
         [DataMember] public string Language { get; set; }
-        [DataMember] public bool MatchLabels { get; set; }
-        [DataMember] public int DeadzonePercent { get; set; }
         [DataMember] public bool StartConversionOnLaunch { get; set; }
         [DataMember] public bool StartupInTray { get; set; }
-        [DataMember] public ButtonBinding GlBinding { get; set; }
-        [DataMember] public ButtonBinding GrBinding { get; set; }
-        public AppSettings() { DeadzonePercent = 8; StartConversionOnLaunch = true; StartupInTray = true; GlBinding = new ButtonBinding(); GrBinding = new ButtonBinding(); }
-        [OnDeserializing] private void Defaults(StreamingContext context)
-        { DeadzonePercent = 8; StartConversionOnLaunch = true; StartupInTray = true; GlBinding = new ButtonBinding(); GrBinding = new ButtonBinding(); }
+        [DataMember] public List<ApplicationProfile> Profiles { get; set; }
+
+        public AppSettings() { SetAppDefaults(); }
+        [OnDeserializing] private void AppDefaults(StreamingContext context) { SetAppDefaults(); }
+        private void SetAppDefaults()
+        {
+            StartConversionOnLaunch=true; StartupInTray=true;
+            Profiles=new List<ApplicationProfile>();
+        }
         public AppSettings Copy()
-        { return new AppSettings { Language = Language, MatchLabels = MatchLabels, DeadzonePercent = DeadzonePercent, StartConversionOnLaunch = StartConversionOnLaunch, StartupInTray = StartupInTray, GlBinding = GlBinding.Copy(), GrBinding = GrBinding.Copy() }; }
+        {
+            var copy=new AppSettings{Language=Language, StartConversionOnLaunch=StartConversionOnLaunch,
+                StartupInTray=StartupInTray, Profiles=Profiles.ConvertAll(p=>p.ForApplication(p.Executable))};
+            CopyMappingTo(copy);
+            return copy;
+        }
         public void Validate()
         {
-            if (DeadzonePercent < 0 || DeadzonePercent > 50) throw new InvalidDataException(L.T("error.deadzone"));
-            if (string.IsNullOrWhiteSpace(Language)) Language = L.DetectWindowsLanguage(CultureInfo.CurrentUICulture);
-            if (GlBinding == null) GlBinding = new ButtonBinding();
-            if (GrBinding == null) GrBinding = new ButtonBinding();
-            GlBinding.Validate(); GrBinding.Validate();
+            if(string.IsNullOrWhiteSpace(Language))Language=L.DetectWindowsLanguage(CultureInfo.CurrentUICulture);
+            ValidateMapping();
+            if(Profiles==null)Profiles=new List<ApplicationProfile>();
+            var paths=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var profile in Profiles)
+            {
+                if(profile==null)throw new InvalidDataException(L.T("profile.badPath"));
+                profile.Executable=ApplicationProfile.Normalize(profile.Executable);
+                if(!paths.Add(profile.Executable))throw new InvalidDataException(L.T("profile.duplicate"));
+                profile.ValidateMapping();
+            }
         }
     }
 

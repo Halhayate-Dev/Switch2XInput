@@ -29,7 +29,7 @@ namespace Switch2XInput
     public static class Protocol
     {
         private static readonly int[,] Bindings = {
-            {5,1,0x4000},{5,2,0x8000},{5,4,0x1000},{5,8,0x2000},{5,64,0x200},
+            {5,1,0x8000},{5,2,0x4000},{5,4,0x2000},{5,8,0x1000},{5,64,0x200},
             {6,1,0x20},{6,2,0x10},{6,4,0x80},{6,8,0x40},{6,16,0x400},
             {7,1,2},{7,2,1},{7,4,8},{7,8,4},{7,64,0x100}
         };
@@ -69,9 +69,7 @@ namespace Switch2XInput
             int buttons = 0;
             for (int i = 0; i < Bindings.GetLength(0); i++)
                 if ((data[Bindings[i, 0]] & Bindings[i, 1]) != 0) buttons |= Bindings[i, 2];
-            if (labels) buttons = (buttons & 0x0fff) | ((buttons & 0x1000) << 1) | ((buttons & 0x2000) >> 1)
-                | ((buttons & 0x4000) << 1) | ((buttons & 0x8000) >> 1);
-            report.Buttons = (ushort)buttons;
+            report.Buttons = FaceLayout((ushort)buttons,labels);
             report.LeftTrigger = (byte)((data[7] & 128) != 0 ? 255 : 0);
             report.RightTrigger = (byte)((data[5] & 128) != 0 ? 255 : 0);
             report.LeftX = calibration[0].Convert(PairX(data, 11));
@@ -81,6 +79,13 @@ namespace Switch2XInput
             Deadzone(ref report.LeftX, ref report.LeftY, deadzonePercent / 100.0);
             Deadzone(ref report.RightX, ref report.RightY, deadzonePercent / 100.0);
             return true;
+        }
+        internal static ushort FaceLayout(ushort physical,bool labels)
+        {
+            int buttons=physical;
+            if (!labels) buttons = (buttons & 0x0fff) | ((buttons & 0x1000) << 1) | ((buttons & 0x2000) >> 1)
+                | ((buttons & 0x4000) << 1) | ((buttons & 0x8000) >> 1);
+            return (ushort)buttons;
         }
         public static readonly byte[][] InitCommands = {
             Hex("07 91 00 01 00 00 00 00"),

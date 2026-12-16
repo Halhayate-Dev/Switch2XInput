@@ -123,7 +123,7 @@ namespace Switch2XInput
     }
     internal static class L
     {
-        internal const string Version="0.5.2";
+        internal const string Version="0.6.1";
         private sealed class Selection
         {
             internal readonly LanguageCatalog Catalog;internal readonly string Code;internal readonly CultureInfo Culture;
